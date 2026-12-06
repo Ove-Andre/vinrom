@@ -36,3 +36,5 @@ Fast navigasjonslinje med **Hjem, Samling, Skann, Anbefal, Innstillinger**, insp
 - Innstillinger åpnes fortsatt fra fanen nederst til høyre.
 - Last opp `Strand-Larsen_APPS.png` sammen med de sju webfilene til GitHub-roten.
 - Ingen endring i Google Apps Script er nødvendig for denne visuelle oppdateringen.
+
+Logo i toppfeltet er nå erstattet med brukerens transparente Strand-Larsen APPS-logo. Andre funksjoner er uendret.

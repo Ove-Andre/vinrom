@@ -21,4 +21,4 @@ body[data-tab="collection"] #collectionToolbar{display:flex}
 @media(max-width:600px){body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}#bottomNav{padding-left:3px;padding-right:3px}.sectionTitle{padding:0 8px}}
 
 /* Header partner mark replaces duplicate Settings control. */
-.headerPartnerLogo{display:block;width:clamp(104px,30vw,150px);height:auto;max-height:52px;object-fit:contain;flex-shrink:0;border-radius:3px;background:#000}header .brand{min-width:0}header{gap:12px}
+.headerPartnerLogo{display:block;width:clamp(104px,30vw,150px);height:auto;max-height:52px;object-fit:contain;flex-shrink:0;border-radius:3px;background:transparent}header .brand{min-width:0}header{gap:12px}
