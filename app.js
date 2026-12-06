@@ -9,9 +9,43 @@ $('wineForm').addEventListener('submit',async e=>{e.preventDefault();const data=
 $('cards').addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]'),del=e.target.closest('[data-delete]');if(edit){const w=wines.find(w=>w.id===edit.dataset.edit);if(w)openWine(w)}if(del&&confirm('Slette denne vinen?'))await mutate({action:'delete',id:del.dataset.delete})});
 $('addBtn').onclick=()=>openWine();$('cancelWine').onclick=()=>$('wineDialog').close();$('search').oninput=render;$('locationFilter').onchange=render;
 $('settingsBtn').onclick=()=>{$('apiUrl').value=api();$('settingsDialog').showModal()};$('closeSettings').onclick=()=>$('settingsDialog').close();$('saveSettings').onclick=()=>{let u=$('apiUrl').value.trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)){alert('Bruk Google Apps Script URL som slutter på /exec.');return}localStorage.setItem(apiKey,u);$('settingsDialog').close();load()};
-function lookup(code){let found=wines.find(w=>w.barcode===code);if(found){openWine(found);return}openWine({barcode:code,source:'Tax-free'});message('Ukjent strekkode. Søk manuelt hos Vinmonopolet eller Vivino, og fyll ut vinens detaljer.');const links=document.createElement('div');links.innerHTML=`Søk: <a target="_blank" rel="noopener" href="https://www.vinmonopolet.no/search?q=${encodeURIComponent(code)}">Vinmonopolet</a> · <a target="_blank" rel="noopener" href="https://www.vivino.com/search/wines?q=${encodeURIComponent(code)}">Vivino</a>`;$('message').append(' ',links)}
-async function stopScan(){scanning=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('video').srcObject=null;if($('scanDialog').open)$('scanDialog').close()}
-$('scanBtn').onclick=async()=>{if(!('BarcodeDetector'in window)||!navigator.mediaDevices?.getUserMedia){const code=prompt('Automatisk skanning støttes ikke her. Skriv inn strekkoden:');if(code)lookup(code.trim());return}try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});$('video').srcObject=stream;$('scanDialog').showModal();scanning=true;const detector=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']});while(scanning){try{const codes=await detector.detect($('video'));if(codes.length){const code=codes[0].rawValue;await stopScan();lookup(code);break}}catch(e){$('scanStatus').textContent='Kunne ikke lese strekkoden.'}await new Promise(r=>setTimeout(r,250))}}catch(e){await stopScan();const code=prompt('Kamera utilgjengelig. Skriv inn strekkoden:');if(code)lookup(code.trim())}};
-$('closeScan').onclick=stopScan;$('manualBarcode').onclick=async()=>{await stopScan();const code=prompt('Strekkode:');if(code)lookup(code.trim())};$('scanDialog').addEventListener('close',stopScan);
+async function lookup(code){
+ code=String(code||'').trim();if(!code)return;
+ const found=wines.find(w=>String(w.barcode)===code);
+ if(found){openWine(found);message('Strekkoden finnes allerede i vinsamlingen.');return}
+ message('Søker etter strekkode '+code+' …');
+ let product=null,reason='';
+ if(api())try{
+   const response=await fetch(api()+'?action=lookup&barcode='+encodeURIComponent(code)+'&ts='+Date.now());
+   const result=await response.json();
+   if(result.found&&result.product&&result.product.name)product=result.product;
+   else reason=result.message||'Ingen treff i oppslagstjenesten.';
+ }catch(err){reason='Oppslag kunne ikke fullføres: '+err.message}
+ openWine({barcode:code,source:product?'Vinmonopolet':'Tax-free',...(product||{})});
+ message(product?'Fant produktforslag. Kontroller opplysningene før du lagrer.':(reason||'Ingen produktdata tilgjengelig.')+' Registrer manuelt eller søk via lenkene.');
+ const links=document.createElement('span');
+ const a=document.createElement('a');a.href='https://www.vinmonopolet.no/search?q='+encodeURIComponent(code);a.target='_blank';a.rel='noopener';a.textContent='Søk hos Vinmonopolet';
+ const v=document.createElement('a');v.href='https://www.vivino.com/search/wines?q='+encodeURIComponent(code);v.target='_blank';v.rel='noopener';v.textContent='Søk hos Vivino';
+ links.append(' ',a,' · ',v);$('message').append(links);
+}
+let scanControls=null;
+async function stopScan(){scanning=false;if(scanControls){try{scanControls.stop()}catch(e){}scanControls=null}if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}const video=$('video');if(video.srcObject){video.srcObject.getTracks().forEach(t=>t.stop());video.srcObject=null}if($('scanDialog').open)$('scanDialog').close()}
+$('scanBtn').onclick=async()=>{
+ if(!navigator.mediaDevices?.getUserMedia){message('Kamera krever HTTPS og tillatelse.');const code=prompt('Skriv inn strekkoden:');if(code)lookup(code);return}
+ if(!window.ZXingBrowser?.BrowserMultiFormatReader){message('Strekkodebiblioteket ble ikke lastet. Sjekk nettforbindelsen.');const code=prompt('Skriv inn strekkoden:');if(code)lookup(code);return}
+ $('scanDialog').showModal();scanning=true;$('scanStatus').textContent='Åpner kameraet …';
+ try{
+  const reader=new ZXingBrowser.BrowserMultiFormatReader();
+  scanControls=await reader.decodeFromConstraints({audio:false,video:{facingMode:{ideal:'environment'}}},$('video'),(result,error,controls)=>{
+   if(!scanning||!result)return;
+   const code=result.getText();if(!code)return;
+   $('scanStatus').textContent='Strekkode lest: '+code;
+   stopScan().then(()=>lookup(code));
+  });
+  if(scanning)$('scanStatus').textContent='Hold strekkoden rolig foran kameraet.';
+  else if(scanControls){scanControls.stop();scanControls=null}
+ }catch(e){await stopScan();message('Kunne ikke starte kamera: '+e.message);const code=prompt('Skriv inn strekkoden:');if(code)lookup(code)}
+};
+$('closeScan').onclick=stopScan;$('manualBarcode').onclick=async()=>{await stopScan();const code=prompt('Strekkode:');if(code)lookup(code.trim())};$('scanDialog').addEventListener('close',()=>{if(scanning)stopScan()});
 $('recommendBtn').onclick=()=>{const meal=prompt('Hva skal vinen passe til? (fisk, kjøtt, dessert eller kos)');if(meal===null)return;const m=meal.toLowerCase();const type=m.includes('fisk')?'Hvitvin':m.includes('dessert')?'Portvin':m.includes('kjøtt')?'Rødvin':null;const candidates=wines.filter(w=>Number(w.quantity)>0&&(!type||w.type===type));message(candidates.length?'Forslag: '+candidates[0].name+' ('+(candidates[0].vintage||'uten årgang')+'). Enkel anbefaling basert på vintype.':'Ingen passende vin registrert med flasker på lager.')};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});load();
