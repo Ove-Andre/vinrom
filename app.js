@@ -53,3 +53,16 @@ $('labelBtn').onclick=()=>{openWine();$('labelPhoto').click()};
 $('labelPhoto').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/')){$('labelStatus').textContent='Velg en bildefil.';return}if(!window.Tesseract){$('labelStatus').textContent='Tekstgjenkjenning er utilgjengelig uten nett.';return}$('labelStatus').textContent='Leser etiketten. Dette kan ta litt tid …';let worker;try{worker=await Tesseract.createWorker('eng');const result=await worker.recognize(file);const lines=result.data.text.split(/\n/).map(s=>s.trim()).filter(s=>s.length>3&&!/^\d+$/.test(s));const guess=lines.slice(0,3).join(' ').replace(/[^\p{L}\p{N}\s'-]/gu,' ').trim().slice(0,90);if(!guess)throw Error('Ingen lesbar tekst');$('productQuery').value=guess;$('labelStatus').textContent='Fant tekst: '+guess+'. Trykk Søk, og velg riktig produkt.';$('productQuery').focus()}catch(err){$('labelStatus').textContent='Kunne ikke lese etiketten: '+err.message+'. Søk manuelt.'}finally{if(worker)await worker.terminate();e.target.value=''}});
 $('findImage').onclick=async()=>{const barcode=$('wineForm').elements.namedItem('barcode').value.trim();if(!/^\d{8,14}$/.test(barcode)){$('imageStatus').textContent='Skann eller skriv inn strekkoden først.';return}if(!api()){$('imageStatus').textContent='Koble til Google Sheets først.';return}$('imageStatus').textContent='Søker etter flaskebilde …';try{const r=await fetch(api()+'?action=image&barcode='+encodeURIComponent(barcode));const data=await r.json();if(data.imageUrl){$('imageUrl').value=data.imageUrl;$('imageStatus').textContent='Bilde funnet hos '+data.source+'. Kontroller at det er riktig flaske.'}else $('imageStatus').textContent=data.message||'Ingen bilde funnet. Du kan lime inn en bilde-URL manuelt.'}catch(err){$('imageStatus').textContent='Bildesøk feilet: '+err.message}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});load();
+
+// Persistent tab bar. All existing actions and dialogs remain intact.
+function setTab(tab){
+ if(!['home','collection','scan','recommend','settings'].includes(tab))tab='home';
+ if(tab==='scan'){$('scanBtn').click();return}
+ if(tab==='recommend'){$('recommendBtn').click();return}
+ if(tab==='settings'){$('settingsBtn').click();return}
+ document.body.dataset.tab=tab;
+ document.querySelectorAll('#bottomNav button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+ window.scrollTo({top:0,behavior:'instant'});
+}
+document.querySelectorAll('#bottomNav button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
+setTab('home');
