@@ -22,3 +22,6 @@ body[data-tab="collection"] #collectionToolbar{display:flex}
 
 /* Header partner mark replaces duplicate Settings control. */
 .headerPartnerLogo{display:block;width:clamp(104px,30vw,150px);height:auto;max-height:52px;object-fit:contain;flex-shrink:0;border-radius:3px;background:transparent}header .brand{min-width:0}header{gap:12px}
+
+/* Keep the entire framed logo visible, including the orange border. */
+header .headerPartnerLogo{display:block;box-sizing:content-box;width:min(43vw,180px);height:auto;max-height:none;object-fit:contain;object-position:center;flex:0 0 auto;border:0;border-radius:0;background:transparent;overflow:visible}header{overflow:visible;align-items:center;gap:8px}header .brand{min-width:0;flex:1 1 auto}
