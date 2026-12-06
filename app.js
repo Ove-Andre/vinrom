@@ -8,7 +8,7 @@ async function mutate(payload){if(!api()){message('Koble til Google Sheets før 
 $('wineForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());data.name=data.name.trim();data.quantity=Math.max(0,Math.min(100000,Number(data.quantity)||0));data.id=data.id||crypto.randomUUID();if(!data.name)return;const ok=await mutate({action:'save',wine:data});if(ok)$('wineDialog').close()});
 $('cards').addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]'),del=e.target.closest('[data-delete]');if(edit){const w=wines.find(w=>w.id===edit.dataset.edit);if(w)openWine(w)}if(del&&confirm('Slette denne vinen?'))await mutate({action:'delete',id:del.dataset.delete})});
 $('addBtn').onclick=()=>openWine();$('cancelWine').onclick=()=>$('wineDialog').close();$('search').oninput=render;$('locationFilter').onchange=render;
-$('settingsBtn').onclick=()=>{$('apiUrl').value=api();$('settingsDialog').showModal()};$('closeSettings').onclick=()=>$('settingsDialog').close();$('saveSettings').onclick=()=>{let u=$('apiUrl').value.trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)){alert('Bruk Google Apps Script URL som slutter på /exec.');return}localStorage.setItem(apiKey,u);$('settingsDialog').close();load()};
+function openSettings(){$('apiUrl').value=api();$('settingsDialog').showModal()};$('closeSettings').onclick=()=>$('settingsDialog').close();$('saveSettings').onclick=()=>{let u=$('apiUrl').value.trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)){alert('Bruk Google Apps Script URL som slutter på /exec.');return}localStorage.setItem(apiKey,u);$('settingsDialog').close();load()};
 async function lookup(code){
  code=String(code||'').trim();if(!code)return;
  const found=wines.find(w=>String(w.barcode)===code);
@@ -59,7 +59,7 @@ function setTab(tab){
  if(!['home','collection','scan','recommend','settings'].includes(tab))tab='home';
  if(tab==='scan'){$('scanBtn').click();return}
  if(tab==='recommend'){$('recommendBtn').click();return}
- if(tab==='settings'){$('settingsBtn').click();return}
+ if(tab==='settings'){openSettings();return}
  document.body.dataset.tab=tab;
  document.querySelectorAll('#bottomNav button').forEach(b=>{const selected=b.dataset.tab===tab;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
  window.scrollTo({top:0,behavior:'instant'});
