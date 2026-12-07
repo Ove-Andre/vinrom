@@ -2,13 +2,44 @@ const $=id=>document.getElementById(id);let wines=[],stream=null,scanning=false;
 const clean=s=>String(s??'');const safe=s=>clean(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const message=s=>$('message').textContent=s;const api=()=>localStorage.getItem(apiKey)||'';
 async function load(){try{if(api()){const r=await fetch(api()+'?action=list',{redirect:'follow'});if(!r.ok)throw Error('HTTP '+r.status);const data=await r.json();if(!Array.isArray(data))throw Error('Ugyldig svar');wines=data;localStorage.setItem(key,JSON.stringify(wines));message('Synkronisert med Google Sheets.')}else{wines=JSON.parse(localStorage.getItem(key)||'[]');message('Lokal demo: Koble til Google Sheets i Innstillinger.')}}catch(e){wines=JSON.parse(localStorage.getItem(key)||'[]');message('Kun lokal visning. Google-tilkobling feilet: '+e.message)}render()}
-function render(){let q=$('search').value.toLowerCase(),loc=$('locationFilter').value;const locations=[...new Set(wines.map(w=>w.location).filter(Boolean))].sort();$('locationFilter').innerHTML='<option value="">Alle lokasjoner</option>'+locations.map(x=>`<option value="${safe(x)}">${safe(x)}</option>`).join('');$('locationFilter').value=locations.includes(loc)?loc:'';loc=$('locationFilter').value;const total=wines.reduce((a,w)=>a+Number(w.quantity||0),0);$('stats').textContent=`${total} flasker · ${wines.length} viner · ${locations.length} lokasjoner`;let shown=wines.filter(w=>(!loc||w.location===loc)&&[w.name,w.producer,w.vintage,w.barcode].some(v=>clean(v).toLowerCase().includes(q)));$('cards').innerHTML=shown.length?shown.map(w=>`<article class="card">${w.imageUrl&&/^https:\/\//.test(w.imageUrl)?`<img class="winePhoto" src="${safe(w.imageUrl)}" alt="Flaskebilde av ${safe(w.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'">`: '<div class="winePlaceholder" aria-hidden="true">♧</div>'}<span class="type">${safe(w.type)}</span><h3>${safe(w.name)}</h3><p>${safe(w.producer)} ${safe(w.vintage)}</p><p>◈ ${safe(w.location||'Uplassert')} · <strong>${Number(w.quantity)||0} flasker</strong></p><p>${safe(w.notes||'')}</p><footer><button data-edit="${safe(w.id)}" class="secondary">Rediger</button><button data-delete="${safe(w.id)}" class="secondary">Slett</button></footer></article>`).join(''):'<p class="empty">Ingen viner å vise. Legg til din første flaske.</p>'}
+function render(){
+ const q=$('search').value.toLowerCase(),previousLocation=$('locationFilter').value;
+ const locations=[...new Set(wines.map(w=>w.location).filter(Boolean))].sort();
+ $('locationFilter').replaceChildren(new Option('Alle lokasjoner',''),...locations.map(x=>new Option(x,x)));
+ $('locationFilter').value=locations.includes(previousLocation)?previousLocation:'';
+ const loc=$('locationFilter').value;
+ const total=wines.reduce((a,w)=>a+(Number(w.quantity)||0),0);
+ $('stats').textContent=`${total} flasker · ${wines.length} viner · ${locations.length} lokasjoner`;
+ const shown=wines.filter(w=>(!loc||w.location===loc)&&[w.name,w.producer,w.vintage,w.barcode,w.grape].some(v=>clean(v).toLowerCase().includes(q)));
+ shown.sort((a,b)=>clean(a.grape||'Ukjent druetype').localeCompare(clean(b.grape||'Ukjent druetype'),'nb')||clean(a.name).localeCompare(clean(b.name),'nb'));
+ const groups=new Map();for(const w of shown){const group=clean(w.grape).trim()||'Ukjent druetype';if(!groups.has(group))groups.set(group,[]);groups.get(group).push(w)}
+ const target=$('cards');target.replaceChildren();
+ if(!shown.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='Ingen viner å vise.';target.append(empty);return}
+ for(const [grape,items] of groups){
+  const section=document.createElement('section');section.className='grapeGroup';const heading=document.createElement('h2');heading.className='grapeHeading';heading.textContent=grape;section.append(heading);
+  const grid=document.createElement('div');grid.className='grapeGrid';
+  for(const w of items){const card=document.createElement('article');card.className='card';
+   const image=clean(w.imageUrl).trim();if(/^https:\/\//i.test(image)){const img=document.createElement('img');img.className='winePhoto';img.src=image;img.alt='Flaskebilde av '+clean(w.name);img.loading='lazy';img.referrerPolicy='no-referrer';img.onerror=()=>{img.replaceWith(makeBottlePlaceholder())};card.append(img)}else card.append(makeBottlePlaceholder());
+   const type=document.createElement('span');type.className='type';type.textContent=clean(w.type);card.append(type);
+   const title=document.createElement('h3');title.textContent=clean(w.name);card.append(title);
+   const details=document.createElement('p');details.textContent=[w.producer,w.vintage].filter(Boolean).join(' · ');card.append(details);
+   const quantity=document.createElement('p');quantity.textContent=(w.location||'Uplassert')+' · '+(Number(w.quantity)||0)+' flasker';card.append(quantity);
+   const footer=document.createElement('footer');for(const [label,attr] of [['Rediger','edit'],['Slett','delete']]){const btn=document.createElement('button');btn.className='secondary';btn.textContent=label;btn.dataset[attr]=w.id;footer.append(btn)}card.append(footer);grid.append(card)
+  }section.append(grid);target.append(section)
+ }
+}
+function makeBottlePlaceholder(){const box=document.createElement('div');box.className='winePlaceholder';box.setAttribute('aria-label','Flaskebilde ikke tilgjengelig');box.textContent='♧';return box}
+
 function openWine(w={}){$('wineForm').reset();for(const [k,v] of Object.entries(w)){const f=$('wineForm').elements.namedItem(k);if(f)f.value=v??''}if(!w.id){$('wineForm').elements.namedItem('dateAdded').value=new Date().toISOString().slice(0,10)}$('formTitle').textContent=w.id?'Rediger vin':'Legg til vin';$('wineDialog').showModal()}
 async function mutate(payload){if(!api()){message('Koble til Google Sheets før du lagrer endringer.');return false}try{await fetch(api(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify(payload)});await new Promise(r=>setTimeout(r,1100));const r=await fetch(api()+'?action=list&ts='+Date.now());const list=await r.json();if(!Array.isArray(list))throw Error('Ugyldig serversvar');if(payload.action==='save'&&!list.some(w=>w.id===payload.wine.id))throw Error('Endringen ble ikke bekreftet');if(payload.action==='delete'&&list.some(w=>w.id===payload.id))throw Error('Slettingen ble ikke bekreftet');wines=list;localStorage.setItem(key,JSON.stringify(wines));message('Lagret i Google Sheets.');render();return true}catch(e){message('Lagring kunne ikke bekreftes: '+e.message);return false}}
 $('wineForm').addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target).entries());data.name=data.name.trim();data.quantity=Math.max(0,Math.min(100000,Number(data.quantity)||0));data.id=data.id||crypto.randomUUID();if(!data.name)return;const ok=await mutate({action:'save',wine:data});if(ok)$('wineDialog').close()});
 $('cards').addEventListener('click',async e=>{const edit=e.target.closest('[data-edit]'),del=e.target.closest('[data-delete]');if(edit){const w=wines.find(w=>w.id===edit.dataset.edit);if(w)openWine(w)}if(del&&confirm('Slette denne vinen?'))await mutate({action:'delete',id:del.dataset.delete})});
 $('addBtn').onclick=()=>openWine();$('cancelWine').onclick=()=>$('wineDialog').close();$('search').oninput=render;$('locationFilter').onchange=render;
-function openSettings(){$('apiUrl').value=api();$('settingsDialog').showModal()};$('closeSettings').onclick=()=>$('settingsDialog').close();$('saveSettings').onclick=()=>{let u=$('apiUrl').value.trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)){alert('Bruk Google Apps Script URL som slutter på /exec.');return}localStorage.setItem(apiKey,u);$('settingsDialog').close();load()};
+const CELLAR_NAME_KEY='vinrom-cellar-name';
+function updateCellarName(){let name='';try{name=(localStorage.getItem(CELLAR_NAME_KEY)||'').trim()}catch{}$('cellarName').textContent=name||'Mitt vinrom'}
+updateCellarName();
+$('saveCellarName').addEventListener('click',()=>{const name=$('cellarNameInput').value.trim().replace(/\s+/g,' ');if(!name){$('cellarNameStatus').textContent='Skriv inn et navn først.';return}try{localStorage.setItem(CELLAR_NAME_KEY,name);updateCellarName();$('cellarNameStatus').textContent='Navnet er lagret på denne enheten.'}catch{$('cellarNameStatus').textContent='Kunne ikke lagre navnet i nettleseren.'}});
+function openSettings(){$('cellarNameInput').value=localStorage.getItem(CELLAR_NAME_KEY)||'';$('cellarNameStatus').textContent='';$('apiUrl').value=api();$('settingsDialog').showModal()};$('closeSettings').onclick=()=>$('settingsDialog').close();$('saveSettings').onclick=()=>{let u=$('apiUrl').value.trim();if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(u)){alert('Bruk Google Apps Script URL som slutter på /exec.');return}localStorage.setItem(apiKey,u);$('settingsDialog').close();load()};
 async function lookup(code){
  code=String(code||'').trim();if(!code)return;
  const found=wines.find(w=>String(w.barcode)===code);
