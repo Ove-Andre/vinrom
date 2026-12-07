@@ -1,4 +1,4 @@
-const CACHE='vinrom-2-3-7';
+const CACHE='vinrom-2-4';
 const ASSETS=['./index.html','./app.js','./style.css','./icon.svg','./Strand-Larsen_APPS_ramme.png','./manifest.webmanifest','./cellar-hero.png'];
 self.addEventListener('install',event=>{self.skipWaiting();event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)))});
 self.addEventListener('activate',event=>event.waitUntil(Promise.all([self.clients.claim(),caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key))))])));
